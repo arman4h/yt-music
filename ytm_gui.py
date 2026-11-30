@@ -71,6 +71,9 @@ def get_cache_dir() -> Path:
 
 
 def ensure_icon() -> Path:
+    sys_icon = Path(f"/usr/share/icons/hicolor/scalable/apps/{APP_ID}.svg")
+    if sys_icon.exists():
+        return sys_icon
     icon_dir = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "icons/hicolor/scalable/apps"
     icon_dir.mkdir(parents=True, exist_ok=True)
     icon_path = icon_dir / f"{APP_ID}.svg"
@@ -427,7 +430,9 @@ def run_webkit_gtk() -> int:
             settings.set_media_playback_requires_user_gesture(False)
             settings.set_enable_mediasource(True)
             settings.set_enable_webaudio(True)
-            settings.set_enable_media_stream(True)
+            # Disable WebRTC camera/microphone enumeration (prevents WebKit/GStreamer from probing /dev/video0)
+            settings.set_enable_media_stream(False)
+            settings.set_enable_mock_capture_devices(False)
             settings.set_enable_smooth_scrolling(True)
             settings.set_user_agent(
                 "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
@@ -441,6 +446,7 @@ def run_webkit_gtk() -> int:
             self.view.connect("notify::title", self._on_title_changed)
             self.view.connect("decide-policy", self._on_decide_policy)
             self.view.connect("create", self._on_create_web_view)
+            self.view.connect("permission-request", self._on_permission_request)
 
             vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
             self.add(vbox)
@@ -516,6 +522,19 @@ def run_webkit_gtk() -> int:
                 else:
                     Gio.AppInfo.launch_default_for_uri(uri, None)
             return None
+
+        def _on_permission_request(self, _view, request):
+            # Explicitly deny camera/microphone/device-info permission requests
+            if isinstance(
+                request,
+                (
+                    WebKit2.UserMediaPermissionRequest,
+                    WebKit2.DeviceInfoPermissionRequest,
+                ),
+            ):
+                request.deny()
+                return True
+            return False
 
         def _on_key_press(self, _widget, event):
             ctrl = bool(event.state & Gdk.ModifierType.CONTROL_MASK)
@@ -667,6 +686,11 @@ def run_pyside6() -> int:
 
             self.page = Page(self.profile, self)
             self.page.setBackgroundColor(QColor("#0f0f0f"))
+            self.page.featurePermissionRequested.connect(
+                lambda url, feat: self.page.setFeaturePermission(
+                    url, feat, QWebEnginePage.PermissionPolicy.PermissionDeniedByUser
+                )
+            )
             self.view = QWebEngineView(self)
             self.view.setPage(self.page)
             self.setCentralWidget(self.view)

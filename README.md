@@ -17,7 +17,30 @@ It wraps YouTube's official web player in a dedicated desktop window with persis
 
 ---
 
-## 🚀 Quick Installation (Any Linux Distro)
+## 🚀 Quick Installation
+
+### Option 1: Install `.deb` Package (Ubuntu, Debian, Linux Mint, Pop!_OS, Kali, Zorin)
+
+A pre-built Debian package (`ytm-desktop_1.0.0_all.deb`, **12 KB** download / **104 KB** installed) is included right in the project folder:
+
+```bash
+sudo apt install ./ytm-desktop_1.0.0_all.deb
+```
+*(Or double-click `ytm-desktop_1.0.0_all.deb` in your file manager to install via Ubuntu/GNOME Software Center!)*
+
+To rebuild the `.deb` package at any time after making changes:
+```bash
+./build_deb.sh
+```
+
+To uninstall the `.deb` package:
+```bash
+sudo apt remove ytm-desktop
+```
+
+---
+
+### Option 2: Universal Linux Installer (Any Linux Distro — Fedora, Arch, openSUSE, Ubuntu, Alpine)
 
 Clone or open this folder and run the installer script:
 
@@ -26,7 +49,7 @@ chmod +x install.sh uninstall.sh ytm_gui.py
 ./install.sh
 ```
 
-### What `./install.sh` does:
+#### What `./install.sh` does:
 1. Checks if your Linux system already has the lightweight `WebKit2GTK` (or `PySide6`) bindings installed.
 2. If missing, automatically installs the minimal system packages via your distro's native package manager (`apt`, `dnf`, `pacman`, `zypper`, or `apk`).
 3. Installs the executable script to `~/.local/share/ytm-desktop/ytm_gui.py` and creates CLI commands `ytm-desktop` and `yt-music` in `~/.local/bin/`.
