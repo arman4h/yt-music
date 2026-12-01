@@ -19,6 +19,9 @@ echo "=================================================="
 rm -f "${BIN_DIR}/${APP_ID}" "${BIN_DIR}/yt-music"
 rm -f "${APPS_DIR}/${APP_ID}.desktop"
 rm -f "${ICON_FILE}"
+for sz in 48 64 128 256 512; do
+    rm -f "${XDG_DATA_HOME:-${HOME}/.local/share}/icons/hicolor/${sz}x${sz}/apps/${APP_ID}.png"
+done
 rm -rf "${SHARE_DIR}/ytm_gui.py"
 
 if [ "${1:-}" = "--purge" ]; then

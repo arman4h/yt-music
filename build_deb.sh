@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # YT Music — Debian (.deb) Package Builder
-# Builds an ultra-lightweight .deb installer package (< 50 KB package, < 100 KB installed)
+# Builds an ultra-lightweight .deb installer package with full YouTube Music logo icons
 
 set -euo pipefail
 
@@ -27,6 +27,7 @@ mkdir -p "${PKG_DIR}/usr/bin"
 mkdir -p "${PKG_DIR}/usr/lib/${APP_ID}"
 mkdir -p "${PKG_DIR}/usr/share/applications"
 mkdir -p "${PKG_DIR}/usr/share/icons/hicolor/scalable/apps"
+mkdir -p "${PKG_DIR}/usr/share/pixmaps"
 mkdir -p "${PKG_DIR}/usr/share/doc/${APP_ID}"
 
 # 1. Copy main application script
@@ -45,16 +46,47 @@ EOF
 chmod 0755 "${PKG_DIR}/usr/bin/${APP_ID}"
 ln -sf "${APP_ID}" "${PKG_DIR}/usr/bin/yt-music"
 
-# 3. Create system icon
-cat > "${PKG_DIR}/usr/share/icons/hicolor/scalable/apps/${APP_ID}.svg" <<'EOF'
+# 3. Generate Official YouTube Music Logo Icons (SVG + PNG sizes 48, 64, 128, 256, 512 + pixmaps)
+SVG_FILE="${PKG_DIR}/usr/share/icons/hicolor/scalable/apps/${APP_ID}.svg"
+cat > "${SVG_FILE}" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
-  <circle cx="64" cy="64" r="60" fill="#FF0033"/>
-  <circle cx="64" cy="64" r="36" fill="none" stroke="#FFFFFF" stroke-width="5"/>
-  <polygon points="55,47 82,64 55,81" fill="#FFFFFF"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 176" width="512" height="512">
+  <circle cx="88" cy="88" r="88" fill="#FF0000"/>
+  <path fill="#FFFFFF" d="M88,42c25.4,0,46,20.6,46,46s-20.6,46-46,46s-46-20.6-46-46S62.6,42,88,42 M88,36c-28.7,0-52,23.3-52,52s23.3,52,52,52s52-23.3,52-52S116.7,36,88,36L88,36z"/>
+  <polygon fill="#FFFFFF" points="72,111 111,87 72,65"/>
 </svg>
 EOF
-chmod 0644 "${PKG_DIR}/usr/share/icons/hicolor/scalable/apps/${APP_ID}.svg"
+chmod 0644 "${SVG_FILE}"
+
+# Render multi-resolution PNG icons using system python3 + GdkPixbuf so Ubuntu Software Center & App Grid display the logo
+/usr/bin/python3 - "${SVG_FILE}" "${PKG_DIR}" "${APP_ID}" <<'PYEOF'
+import sys
+from pathlib import Path
+import gi
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+
+svg_bytes = Path(sys.argv[1]).read_bytes()
+pkg_dir = Path(sys.argv[2])
+app_id = sys.argv[3]
+
+for size in (48, 64, 128, 256, 512):
+    out_dir = pkg_dir / f"usr/share/icons/hicolor/{size}x{size}/apps"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_png = out_dir / f"{app_id}.png"
+    loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
+    loader.set_size(size, size)
+    loader.write(svg_bytes)
+    loader.close()
+    pixbuf = loader.get_pixbuf()
+    pixbuf.savev(str(out_png), "png", [], [])
+    out_png.chmod(0o644)
+
+# Also copy 256x256 PNG to /usr/share/pixmaps for Debian/Ubuntu Software Center preview
+pixmap_png = pkg_dir / f"usr/share/pixmaps/{app_id}.png"
+pixmap_png.write_bytes((pkg_dir / f"usr/share/icons/hicolor/256x256/apps/{app_id}.png").read_bytes())
+pixmap_png.chmod(0o644)
+PYEOF
 
 # 4. Create desktop entry
 cat > "${PKG_DIR}/usr/share/applications/${APP_ID}.desktop" <<EOF
@@ -143,7 +175,7 @@ echo ""
 echo "=================================================="
 echo "  Successfully built: ${OUT_DEB}"
 echo "  .deb file size    : ${DEB_SIZE}"
-echo "  Installed size    : ${INSTALLED_KB} KB (< 0.1 MB, limit: 50 MB)"
+echo "  Installed size    : ${INSTALLED_KB} KB (< 0.3 MB, limit: 50 MB)"
 echo "=================================================="
 echo "  To install on Ubuntu / Debian / Mint / Pop!_OS:"
 echo "    sudo apt install ./${PKG_NAME}.deb"

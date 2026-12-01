@@ -48,10 +48,10 @@ INTERNAL_DOMAINS = (
 BROWSERS = ["chrome", "chromium", "brave", "firefox", "edge", "vivaldi", "opera"]
 
 ICON_SVG = """<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
-  <circle cx="64" cy="64" r="60" fill="#FF0033"/>
-  <circle cx="64" cy="64" r="36" fill="none" stroke="#FFFFFF" stroke-width="5"/>
-  <polygon points="55,47 82,64 55,81" fill="#FFFFFF"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 176" width="512" height="512">
+  <circle cx="88" cy="88" r="88" fill="#FF0000"/>
+  <path fill="#FFFFFF" d="M88,42c25.4,0,46,20.6,46,46s-20.6,46-46,46s-46-20.6-46-46S62.6,42,88,42 M88,36c-28.7,0-52,23.3-52,52s23.3,52,52,52s52-23.3,52-52S116.7,36,88,36L88,36z"/>
+  <polygon fill="#FFFFFF" points="72,111 111,87 72,65"/>
 </svg>
 """
 
@@ -70,16 +70,50 @@ def get_cache_dir() -> Path:
     return d
 
 
+def render_png_icon(target_path: Path, size: int = 256) -> bool:
+    """Render ICON_SVG to a PNG file at the specified pixel dimensions using GdkPixbuf."""
+    try:
+        import gi
+
+        gi.require_version("GdkPixbuf", "2.0")
+        from gi.repository import GdkPixbuf
+
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
+        loader.set_size(size, size)
+        loader.write(ICON_SVG.encode("utf-8"))
+        loader.close()
+        pixbuf = loader.get_pixbuf()
+        if pixbuf:
+            pixbuf.savev(str(target_path), "png", [], [])
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def ensure_icon() -> Path:
-    sys_icon = Path(f"/usr/share/icons/hicolor/scalable/apps/{APP_ID}.svg")
-    if sys_icon.exists():
-        return sys_icon
-    icon_dir = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "icons/hicolor/scalable/apps"
-    icon_dir.mkdir(parents=True, exist_ok=True)
-    icon_path = icon_dir / f"{APP_ID}.svg"
-    if not icon_path.exists():
-        icon_path.write_text(ICON_SVG, encoding="utf-8")
-    return icon_path
+    for sys_candidate in (
+        Path(f"/usr/share/icons/hicolor/256x256/apps/{APP_ID}.png"),
+        Path(f"/usr/share/icons/hicolor/scalable/apps/{APP_ID}.svg"),
+        Path(f"/usr/share/pixmaps/{APP_ID}.png"),
+    ):
+        if sys_candidate.exists():
+            return sys_candidate
+
+    data_home = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
+    svg_dir = data_home / "icons/hicolor/scalable/apps"
+    svg_dir.mkdir(parents=True, exist_ok=True)
+    svg_path = svg_dir / f"{APP_ID}.svg"
+    svg_path.write_text(ICON_SVG, encoding="utf-8")
+
+    for sz in (48, 64, 128, 256, 512):
+        png_path = data_home / f"icons/hicolor/{sz}x{sz}/apps/{APP_ID}.png"
+        if not png_path.exists():
+            render_png_icon(png_path, sz)
+
+    png_256 = data_home / f"icons/hicolor/256x256/apps/{APP_ID}.png"
+    return png_256 if png_256.exists() else svg_path
 
 
 def is_internal_host(host: str) -> bool:
@@ -810,6 +844,8 @@ def uninstall_desktop():
         data_home / "applications" / f"{APP_ID}.desktop",
         data_home / "icons/hicolor/scalable/apps" / f"{APP_ID}.svg",
     ]
+    for sz in (48, 64, 128, 256, 512):
+        targets.append(data_home / f"icons/hicolor/{sz}x{sz}/apps/{APP_ID}.png")
     for t in targets:
         if t.exists():
             t.unlink()
